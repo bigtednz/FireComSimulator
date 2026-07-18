@@ -1,55 +1,137 @@
+using System;
 using UnityEngine;
 
 public class WorldClock : MonoBehaviour
 {
-    public int hour = 8;
-    public int minute = 0;
-    public int second = 0;
-
-    public float tickSpeed = 1f;
-
-    private float timer;
-
-    public string CurrentTime
+    public enum SimulationSpeed
     {
-        get
+        Paused = 0,
+        Normal = 1,
+        Fast = 5,
+        VeryFast = 20,
+        Maximum = 60
+    }
+
+    [Header("Starting Date and Time")]
+    [SerializeField] private int startYear = 2026;
+    [SerializeField] private int startMonth = 7;
+    [SerializeField] private int startDay = 1;
+    [SerializeField] private int startHour = 8;
+    [SerializeField] private int startMinute = 0;
+
+    [Header("Simulation")]
+    [SerializeField] private SimulationSpeed currentSpeed = SimulationSpeed.Normal;
+
+    private DateTime currentDateTime;
+    private float accumulatedSimulationSeconds;
+
+    public DateTime CurrentDateTime => currentDateTime;
+    public SimulationSpeed CurrentSpeed => currentSpeed;
+    public bool IsPaused => currentSpeed == SimulationSpeed.Paused;
+
+    public string FormattedDateTime =>
+        currentDateTime.ToString("ddd dd MMM yyyy HH:mm:ss");
+
+    public event Action<DateTime> OnSecondChanged;
+    public event Action<DateTime> OnMinuteChanged;
+    public event Action<DateTime> OnHourChanged;
+    public event Action<DateTime> OnDayChanged;
+
+    private void Awake()
+    {
+        InitialiseClock();
+    }
+
+    private void Update()
+    {
+        if (IsPaused)
         {
-            return $"{hour:00}:{minute:00}:{second:00}";
+            return;
+        }
+
+        accumulatedSimulationSeconds +=
+            Time.deltaTime * (int)currentSpeed;
+
+        while (accumulatedSimulationSeconds >= 1f)
+        {
+            accumulatedSimulationSeconds -= 1f;
+            AdvanceOneSecond();
         }
     }
 
-    void Update()
+    private void InitialiseClock()
     {
-        timer += Time.deltaTime;
-
-        if (timer >= tickSpeed)
+        try
         {
-            AdvanceTime();
-            timer = 0;
+            currentDateTime = new DateTime(
+                startYear,
+                startMonth,
+                startDay,
+                startHour,
+                startMinute,
+                0
+            );
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            Debug.LogError(
+                "WorldClock has an invalid starting date or time. " +
+                "The clock has been reset to 1 July 2026 at 08:00."
+            );
+
+            currentDateTime = new DateTime(2026, 7, 1, 8, 0, 0);
         }
     }
 
-    void AdvanceTime()
+    private void AdvanceOneSecond()
     {
-        second++;
+        DateTime previousDateTime = currentDateTime;
+        currentDateTime = currentDateTime.AddSeconds(1);
 
-        if (second >= 60)
+        OnSecondChanged?.Invoke(currentDateTime);
+
+        if (currentDateTime.Minute != previousDateTime.Minute)
         {
-            second = 0;
-            minute++;
+            OnMinuteChanged?.Invoke(currentDateTime);
         }
 
-        if (minute >= 60)
+        if (currentDateTime.Hour != previousDateTime.Hour)
         {
-            minute = 0;
-            hour++;
+            OnHourChanged?.Invoke(currentDateTime);
         }
 
-        if (hour >= 24)
+        if (currentDateTime.Date != previousDateTime.Date)
         {
-            hour = 0;
+            OnDayChanged?.Invoke(currentDateTime);
         }
 
-        Debug.Log(CurrentTime);
+        Debug.Log(FormattedDateTime);
+    }
+
+    public void SetSpeed(SimulationSpeed newSpeed)
+    {
+        currentSpeed = newSpeed;
+    }
+
+    public void Pause()
+    {
+        SetSpeed(SimulationSpeed.Paused);
+    }
+
+    public void Resume()
+    {
+        SetSpeed(SimulationSpeed.Normal);
+    }
+
+    public void TogglePause()
+    {
+        if (IsPaused)
+        {
+            Resume();
+        }
+        else
+        {
+            Pause();
+        }
     }
 }
